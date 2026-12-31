@@ -208,18 +208,29 @@ test('TC15 - Verify Subscribe Now and OTP screen', async () => {
   );
 });
 
+//TC16 – OTP field count and visibility
+
+
 test('TC16 - Verify OTP input fields', async () => {
+  await openOtpScreenWithMock(landingPage, '9773124126');
+
   const otpInputs = landingPage.getOtpInputs();
 
-  await expect(otpInputs.first()).toBeVisible();
+  await expect(otpInputs).toHaveCount(6);
 
-  const count = await otpInputs.count();
+  for (let i = 0; i < 6; i++) {
+    await expect(otpInputs.nth(i)).toBeVisible();
+    await expect(otpInputs.nth(i)).toHaveAttribute(
+      'maxlength',
+      '1'
+    );
+  }
 
-  console.log('OTP input count:', count);
-
-  expect(count).toBe(6);
+  console.log('TC16 Passed: Six OTP fields are visible.');
 });
+
 //added helper function to open otp screen and enter mobile number 
+
 
 
 async function openOtpScreen(landingPage, mobileNumber) {
@@ -266,9 +277,38 @@ async function openOtpScreen(landingPage, mobileNumber) {
 }
 
 
-test('TC17 - Verify six digit OTP input', async () => {
+// ADD NEW HELPER BELOW THIS LINE
 
-  await openOtpScreen(landingPage, '9773124126');
+async function openOtpScreenWithMock(landingPage, mobileNumber) {
+  const page = landingPage.page;
+
+  await page.route('**/api/ott/mobile-otp/send', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        message: 'Please verify OTP sent to your registered id.'
+      })
+    });
+  });
+
+  await landingPage.getMobileInput().fill(mobileNumber);
+  await landingPage.clickSubscribeNow();
+
+  await expect(
+    landingPage.getOtpInputs().first()
+  ).toBeVisible({ timeout: 10000 });
+}
+
+//TC17 – Six-digit OTP entry
+
+test('TC17 - Verify six digit OTP input', async () => {
+  await openOtpScreenWithMock(landingPage, '9773124126');
+
+  const otpInputs = landingPage.getOtpInputs();
+
+  await expect(otpInputs).toHaveCount(6);
 
   const testOtp = '123456';
 
@@ -276,11 +316,11 @@ test('TC17 - Verify six digit OTP input', async () => {
 
   const actualOtp = await landingPage.getOtpValues();
 
-  console.log('OTP field values:', actualOtp);
-
   expect(actualOtp.join('')).toBe(testOtp);
 
+  console.log('TC17 Passed: Six-digit OTP entered correctly.');
 });
+
 //OTP verification button and error-message locator from the  page
 
 test('TC18 - Inspect OTP verification controls', async () => {
@@ -856,6 +896,34 @@ test('TC41 - Verify invalid OTP validation', async () => {
   ).toBeVisible();
 
   console.log('TC41 Passed: Invalid OTP rejected successfully');
+});
+
+//TC42 – OTP field validation
+
+test('TC42 - Verify OTP input field validation', async () => {
+  await openOtpScreenWithMock(landingPage, '9773124126');
+
+  const otpInputs = landingPage.getOtpInputs();
+
+  // Verify exactly six OTP fields
+  await expect(otpInputs).toHaveCount(6);
+
+  // Verify all fields are visible and accept one character
+  for (let i = 0; i < 6; i++) {
+    await expect(otpInputs.nth(i)).toBeVisible();
+
+    await expect(otpInputs.nth(i)).toHaveAttribute(
+      'maxlength',
+      '1'
+    );
+  }
+
+  // Verify single-character restriction
+  await otpInputs.first().fill('12');
+
+  await expect(otpInputs.first()).toHaveValue('1');
+
+  console.log('TC42 Passed: OTP input validation successful');
 });
 
 
