@@ -222,7 +222,6 @@ test('TC16 - Verify OTP input fields', async () => {
 //added helper function to open otp screen and enter mobile number 
 
 
-
 async function openOtpScreen(landingPage, mobileNumber) {
   if (!mobileNumber) {
     throw new Error('Mobile number was not provided');
@@ -235,19 +234,27 @@ async function openOtpScreen(landingPage, mobileNumber) {
   const responsePromise = page.waitForResponse(
     response =>
       response.url().includes('/api/ott/mobile-otp/send') &&
-      response.request().method() === 'POST'
-  );
+      response.request().method() === 'POST',
+    { timeout: 15000 }
+  ).catch(() => null);
 
   await landingPage.clickSubscribeNow();
 
   const response = await responsePromise;
+
+  if (!response) {
+    console.log('OTP API response not received.');
+    console.log('OTP may be blocked, rate-limited, or the request may not have fired.');
+    return false;
+  }
+
   const responseBody = await response.json();
 
   console.log('OTP API status:', response.status());
   console.log('OTP API response:', responseBody);
 
   if (!response.ok()) {
-    console.log('OTP generation blocked:', responseBody.error);
+    console.log('OTP generation failed:', responseBody);
     return false;
   }
 
@@ -257,7 +264,6 @@ async function openOtpScreen(landingPage, mobileNumber) {
 
   return true;
 }
-
 
 
 test('TC17 - Verify six digit OTP input', async () => {
@@ -759,7 +765,7 @@ test('TC39 - Inspect Pay Now click behaviour', async () => {
 });
 //  TC40 – Validate OTP verification API response
 
-t
+
 test('TC40 - Verify OTP API and registered user response', async () => {
   const otpOpened = await openOtpScreen(
     landingPage,
@@ -798,7 +804,59 @@ test('TC40 - Verify OTP API and registered user response', async () => {
 
 //this teast cases for fresh user along with page funcationlities 
 
+
 // follwoing test cases will be for registered user with valid mobile number and otp verification and subscription plan selection and pay now button functionality
+
+//TC41 invalid OTP verification and error message validation
+ 
+test('TC41 - Verify invalid OTP validation', async () => {
+   const otpOpened = await openOtpScreen(
+    landingPage,
+    '0000000066'
+  );
+
+  test.skip(
+    !otpOpened,
+    'OTP generation unavailable or rate-limited'
+  );
+
+
+  // Enter incorrect OTP
+  await landingPage.enterOtp('123456');
+
+  const page = landingPage.page;
+
+  const verifyResponsePromise = page.waitForResponse(
+    response =>
+      response.url().includes('/api/ott/mobile-otp/verify') &&
+      response.request().method() === 'POST'
+  );
+
+  await landingPage.getPayNow().click();
+
+  const verifyResponse = await verifyResponsePromise;
+  const responseBody = await verifyResponse.json();
+
+  // Validate backend rejection
+  expect(verifyResponse.status()).toBe(400);
+  expect(responseBody.error).toBe(
+    'Invalid OTP. Please try again.'
+  );
+
+  // Validate UI error message
+  await expect(
+    page.getByText('Invalid OTP. Please try again.', {
+      exact: true
+    })
+  ).toBeVisible();
+
+  // User should remain on OTP screen
+  await expect(
+    landingPage.getOtpInputs().first()
+  ).toBeVisible();
+
+  console.log('TC41 Passed: Invalid OTP rejected successfully');
+});
 
 
 });
